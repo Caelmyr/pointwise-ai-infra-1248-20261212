@@ -40,6 +40,23 @@ def primary(database, contact):
     return reconstruct(catalog(database, contact.name, contact.primary))
 
 
+def effective(database, contact):
+    """Primary evidence plus backup frames committed through adopted repairs.
+
+    Adopted frames keep their original feed coordinates, so reassembled packets
+    still carry the real pre-unescape byte spans of both receivers.
+    """
+    from ..repair.adoption import adopted_frame_refs
+    from ..rfstore.receiver import frame_in
+
+    frames = catalog(database, contact.name, contact.primary)
+    for reference in adopted_frame_refs(database, contact.name):
+        row = database.execute('SELECT * FROM received_frames WHERE contact = ? AND feed = ? AND rstart = ?',
+                               (contact.name, reference['feed'], reference['rstart'])).fetchone()
+        frames.append(frame_in(row))
+    return reconstruct(frames)
+
+
 def fragment_holes(view):
     """Recover only bounded holes whose two sides certify the same packet."""
     holes = {}

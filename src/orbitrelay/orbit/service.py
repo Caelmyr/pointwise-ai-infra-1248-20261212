@@ -1,13 +1,13 @@
 """Build replay pages and resolve support outside a requested display window."""
 from ..contact.contracts import Range
-from ..packets.service import primary
+from ..packets.service import effective
 from ..store import RelayError
 from .contracts import OrbitPoint
 from .trajectory import solve
 
 
 def current(database, contact):
-    return solve(contact.clock, primary(database, contact))
+    return solve(contact.clock, effective(database, contact))
 
 
 def page(trajectory, window):

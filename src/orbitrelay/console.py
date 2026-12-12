@@ -4,7 +4,7 @@ from .contact.contracts import Range, identifier, number
 from .orbit import service as orbit
 from .packets import service as packets
 from .playback import service as playback
-from .repair import service as repair
+from .repair import adoption, service as repair
 from .rfstore import service as rfstore
 from .store import RelayError, atomic
 
@@ -12,7 +12,7 @@ from .store import RelayError, atomic
 def initialize(database):
     database.execute('PRAGMA journal_mode = WAL')
     with atomic(database):
-        for component in (contact, rfstore, playback):
+        for component in (contact, rfstore, playback, adoption):
             component.install(database)
 
 
@@ -27,7 +27,7 @@ def frame_list(database, plan, payload):
 
 
 def packet_report(database, plan, payload):
-    return packets.primary(database, plan).payload(window(plan, payload))
+    return packets.effective(database, plan).payload(window(plan, payload))
 
 
 def gaps(database, plan, _payload):
@@ -57,7 +57,8 @@ COMMANDS = {
     'append': (rfstore.append, True), 'seal-feed': (rfstore.close, True), 'feed': (rfstore.inspect, False),
     'raw': (rfstore.raw, False), 'frames': (frame_list, False), 'packets': (packet_report, False),
     'gaps': (gaps, False), 'timeline': (timeline, False), 'coverage': (coverage, False),
-    'repair-check': (repair.check, False), 'open-lane': (playback.open_lane, True),
+    'repair-check': (repair.check, False), 'apply-repair': (repair.apply_repair, True),
+    'open-lane': (playback.open_lane, True),
     'lane': (playback.status, False), 'take': (playback.take, True), 'ack': (playback.acknowledge, True),
     'seek': (playback.seek, True), 'rendered': (playback.rendered, False),
     'verify-frame': (rfstore.verify_frame, False), 'trace': (trace, False), 'footprint': (footprint, False),

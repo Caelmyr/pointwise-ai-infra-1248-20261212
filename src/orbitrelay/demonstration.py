@@ -52,6 +52,13 @@ def demo(path, *, with_copy=False):
             op('append', feed='backup-rf', offset=0, hex=backup[:edge].hex())
             op('append', feed='backup-rf', offset=edge, hex=backup[edge:].hex())
             result['repair'] = op('repair-check', feed='backup-rf', start=12, stop=13)
+            result['adoption'] = op('apply-repair', repair='perigee-copy-1', lane='control',
+                                    feed='backup-rf', start=12, stop=13)
+            replay = op('take', lane='control', limit=6)
+            result['replay_offer'] = replay
+            result['replay_receipt'] = op('ack', lane='control', through=replay['stop'],
+                                          batch=replay['batch'])
+            result['replay_lane'] = op('lane', lane='control')
         return result
 
 

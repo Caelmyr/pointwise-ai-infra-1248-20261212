@@ -15,9 +15,13 @@ def install(database):
     database.execute('''CREATE TABLE IF NOT EXISTS offers (
         contact TEXT NOT NULL, lane TEXT NOT NULL, batch TEXT NOT NULL, epoch INTEGER NOT NULL,
         first_tick INTEGER NOT NULL, after_tick INTEGER NOT NULL, data TEXT NOT NULL, evidence TEXT,
+        stale INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (contact, lane, batch),
         FOREIGN KEY (contact, lane) REFERENCES renderer (contact, lane)
     ) WITHOUT ROWID''')
+    columns = {row['name'] for row in database.execute('PRAGMA table_info(offers)')}
+    if 'stale' not in columns:
+        database.execute('ALTER TABLE offers ADD COLUMN stale INTEGER NOT NULL DEFAULT 0')
     database.execute('''CREATE TABLE IF NOT EXISTS applied_pages (
         ordinal INTEGER PRIMARY KEY, contact TEXT NOT NULL, lane TEXT NOT NULL, batch TEXT NOT NULL,
         UNIQUE (contact, lane, batch), FOREIGN KEY (contact, lane, batch) REFERENCES offers (contact, lane, batch)
@@ -67,3 +71,18 @@ def applications(database, cursor, *, after, limit):
     selected = [{'ordinal': row['ordinal'], 'page': json.loads(row['data']),
                  'receipt': json.loads(row['evidence'])} for row in rows[:limit]]
     return {'lane': cursor.lane, 'pages': selected, 'after': selected[-1]['ordinal'] if len(rows) > limit else None}
+
+
+def invalidate_offers(database, contact, changed):
+    """Quarantine delivered-but-unconfirmed pages whose evidence a repair rewrote."""
+    invalidated = []
+    for interval in changed:
+        rows = database.execute('''SELECT lane, batch FROM offers
+            WHERE contact = ? AND evidence IS NULL AND stale = 0
+                AND first_tick < ? AND after_tick > ?''',
+                                (contact, interval.stop, interval.start)).fetchall()
+        for row in rows:
+            database.execute('''UPDATE offers SET stale = 1
+                WHERE contact = ? AND lane = ? AND batch = ?''', (contact, row['lane'], row['batch']))
+            invalidated.append({'lane': row['lane'], 'batch': row['batch']})
+    return invalidated
