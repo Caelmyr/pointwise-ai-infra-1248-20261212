@@ -1,0 +1,51 @@
+# OrbitRelay · 地面站轨段回放
+
+## 本机运行
+
+使用 Python 3.11。在项目根目录执行下列命令。
+
+```bash
+export PYTHONPATH=src
+python3 -m unittest discover -s tests -v
+python3 -m orbitrelay demo
+python3 -m orbitrelay demo --with-copy
+python3 -m orbitrelay bench --frames 1500 --rounds 5
+python3 -m orbitrelay fuzz --rounds 40 --seed 174
+```
+
+`demo` 分块接收一次模拟过站的二进制流，输出丢失帧的候选范围和渲染器实际应用的轨迹。`--with-copy` 增加一笔备份馈线输入，展示重组的包、仍然保留的主回放消费记录，以及补传所支持的轨道范围。
+
+## 通过独立进程导入补传并读取回放
+
+示例请使用新的 SQLite 文件。每次命令都重开这个文件。
+
+```bash
+python3 -m orbitrelay --db perigee.sqlite demo
+python3 -m orbitrelay --db perigee.sqlite append examples/copy-head.json
+python3 -m orbitrelay --db perigee.sqlite append examples/copy-tail.json
+python3 -m orbitrelay --db perigee.sqlite repair-check examples/repair.json
+python3 -m orbitrelay --db perigee.sqlite rendered examples/control.json
+```
+
+业务命令接收 JSON 路径或从标准输入读取对象。补传示例刚好在转义字节后跨进程。关于过站、时刻、计数器和源字节位置的参照系见 [数据契约](docs/SPEC.md)。
+
+## HTTP
+
+```bash
+python3 -m orbitrelay --db perigee.sqlite serve --port 24840
+curl -fsS http://127.0.0.1:24840/healthz
+curl -fsS http://127.0.0.1:24840/routes
+curl -fsS http://127.0.0.1:24840/v1/repair-check -H 'Content-Type: application/json' -d @examples/repair.json
+```
+
+各 `/v1/<command>` 接收与 CLI 同一 JSON 对象。渲染器用 `take` 请求从应用游标开始的一页，由 `ack` 确认实际应用。只请求一页不会写入应用记录。
+
+## 可选 Docker Compose
+
+```bash
+docker compose up --build -d
+curl -fsS http://127.0.0.1:24840/healthz
+docker compose down
+```
+
+容器数据库使用 `relay-data` 数据卷。
